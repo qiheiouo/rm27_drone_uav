@@ -1,5 +1,62 @@
 # PX4 SITL 最小闭环适配与验证手册
 
+## Linux 仿真主线
+
+`nav_sitl` 使用 C++17、现有 MAVLink common 头文件和 C99 状态解码。飞控遥测从 `127.0.0.1:14540` 进入，模拟外部速度在 `127.0.0.1:14660` 接收。两种设定值只在本地 PX4 仿真入口发送。Linux 实体 UART 使用 [状态诊断探针](../tools/px4_uart_smoke/README.md)。
+
+### 环境与运行
+
+使用 Ubuntu 24.04、与所需模型相容的 PX4-Autopilot checkout 和 Gazebo Harmonic。读取实体飞控固件版本后，优先在对应 PX4 版本核查 Offboard、估计状态字段和降落行为。调试窗使用 Python 3.9+ 的 Tkinter，Ubuntu 可安装发行版的 `python3-tk`。在 Windows 上，MinGW 可以构建并测试本地入口。完整仿真需要原生 Ubuntu 或装有 Ubuntu 发行版和图形支持的 WSL2。Windows 宿主机安装 WSL2 需要系统权限，可由设备管理员执行 `wsl --install -d Ubuntu-24.04`。[PX4 Ubuntu 开发环境](https://docs.px4.io/main/en/dev_setup/dev_env_linux_ubuntu) · [PX4 WSL2 开发环境](https://docs.px4.io/main/en/dev_setup/dev_env_windows_wsl)
+
+```bash
+cmake -S . -B build/nav-sitl -DNAV_ENABLE_PX4_MAVLINK=ON \
+  -DMAVLINK_INCLUDE_DIR=/absolute/path/to/c_library_v2
+cmake --build build/nav-sitl --target nav_sitl test_nav_sitl
+ctest --test-dir build/nav-sitl -R '^test_nav_sitl$' --output-on-failure
+
+python3 tools/run_sitl.py --px4-dir /absolute/path/to/PX4-Autopilot
+python3 tools/run_sitl.py --px4-dir /absolute/path/to/PX4-Autopilot \
+  --profile arena --scenario velocity \
+  --waypoint 0.7 0 0.9 --waypoint 0.9 0.4 0.9 --log-dir build/flight-session
+```
+
+首次构建 PX4 可能超过导航等待时间。先在 PX4 checkout 中完成对应的官方 SITL 构建，或增加 `--duration-s`。默认运行官方 X500。室内场地 `indoor_lab.sdf` 提供 28 m × 15 m 纹理地面、起飞平台、围挡和静态碰撞体。可加 `--gz-target gz_x500_lidar_down` 测试下视测距，`--headless --no-gui` 用于只有服务器的环境。QGroundControl 可单独开启。日志目录默认为 `build/sitl-logs/<时间>`。已有日志的目录需要换一个新路径。
+
+PX4 仿真里的落地和解锁以 `HEARTBEAT`、`EXTENDED_SYS_STATE` 为依据。导航依赖新鲜的局部位置、姿态及 `ESTIMATOR_STATUS`，固定周期复用有效缓存。重复和倒序上报不会刷新数据年龄。状态失效时停止 setpoint，故障后的旧任务保持结束状态，同时短时间记录飞控反馈。通过 `--fly` 发起一次本地仿真任务；直接运行 `nav_sitl` 默认观测。最后一条位置设定值交接给 PX4 Land，只有收到着陆且解除 armed 的反馈才把任务标为完成。
+
+### 速度测试接口
+
+仿真用 UTF-8/ASCII UDP 数据报，单包最多 128 字节。格式为 `V1 <unix_ms> <valid> <vx> <vy> <vz>`。时间戳是同机 Unix 毫秒时间，必须严格递增。同一时间戳的重复包直接丢弃，接收时再用单调时钟计龄。时效是 300 ms。速度单位为 m/s，X 朝水平机头、Y 朝左、Z 竖直向上。导航根据 PX4 yaw 转到局部东、北、上。
+
+- `valid=1` 且 XYZ 全零表示有效零速，仍显示外部速度来源。
+- `valid=0` 表示来源主动放弃。断流由指令超时判断，两者各有事件。
+- `velocity` 场景到达最后一个航点后才接收新指令。外部输出限幅并在接近仿真区域边界时压低向外速度。失效或超时锁存一次估计位置保持，固定测试窗口结束后进入降落。
+
+位置设定值以起飞前读取的 PX4 局部位置为起点。重复的 `--waypoint E N U` 按顺序执行，单位为米。位置型控制使用 PX4 计算速度，导航 CSV 的期望速度字段在这一阶段留空。
+
+### 无 GPS 配置与日志
+
+`arena` 使用所选官方 Gazebo 机型默认的传感器和融合配置。现代 Gazebo 的光流插件、下视相机和测距需与具体 PX4 checkout 验证。本仓库提供支持 `sihsim_quadx_flow` 的 PX4 版本可用的替代入口。
+
+```bash
+python3 tools/run_sitl.py --px4-dir /absolute/path/to/PX4-Autopilot --profile sih-flow
+```
+
+该配置请求关闭 GNSS 和外部视觉融合，并启用光流融合。首次联调应在 ULog 检查 `estimator_status_flags` 及光流、测距、局部位置和速度，确认 PX4 实际采用的传感器。光流健康显示为 MAVLink `SYS_STATUS` 摘要，融合判定以 ULog 为准。SIH 用于传感器与飞控联调。Gazebo 场地碰撞和测距变化由三维场景负责。[PX4 光流仿真](https://docs.px4.io/main/en/sensor/optical_flow#simulation)
+
+Gazebo 观察程序从 `/world/<world>/pose/info` 写入独立的 `truth.csv`。GUI 将两条轨迹分别对齐起点并按同机时间显示。需要正式计算误差时，应确认起点采样和时间对齐。真值只流向 CSV 和 GUI，导航进程没有真值输入。回放示例：
+
+```bash
+python3 tools/nav_debug.py --replay --log build/flight-session/nav.csv \
+  --truth build/flight-session/truth.csv
+```
+
+### 验证范围
+
+Windows MinGW 构建和针对性 CTest 覆盖 50 Hz 遥测与 100 Hz 控制周期、重复和倒序包、状态断流、撤权后恢复、坐标转换、位置与速度的 MAVLink 掩码、外部速度失效以及任务状态转换。现场验证前仍需在 Linux 运行真实 PX4/Gazebo 会话、确认无 GPS 融合来源，并读出实体飞控的固件版本、实际消息流和传感器健康。
+
+## 历史 C99 运行器
+
 > 状态（2026-10-16）：PX4/MAVLink 适配代码为 `Implemented / Sim-verified（主机离线协议与组合路径）`；真实 PX4 SITL 会话为 `未验证`。本机没有 WSL Linux 发行版、Docker 或 PX4-Autopilot 源码，因此本阶段总判定为 `Modify`，不得把本文中的运行入口或 Mock/离线消息测试表述为 SITL 已飞行。
 
 ## 1. 选型与边界
@@ -104,7 +161,7 @@ git clone https://github.com/mavlink/c_library_v2.git build/deps/c_library_v2
 git -C build/deps/c_library_v2 checkout 8c63a49fe35aead7f9ef14031381c5e076ff743a
 cmake -S . -B build/px4 -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Debug -DNAV_WARNINGS_AS_ERRORS=ON -DNAV_ENABLE_PX4_MAVLINK=ON -DMAVLINK_INCLUDE_DIR="$PWD/build/deps/c_library_v2"
 cmake --build build/px4 --parallel 4
-ctest --test-dir build/px4 --output-on-failure
+cmake -E chdir build/px4 ctest --output-on-failure
 ```
 
 运行器硬编码只绑定/接受 IPv4 loopback，且必须同时给出三个显式安全开关；它不能用于实体飞控：
@@ -114,6 +171,8 @@ ctest --test-dir build/px4 --output-on-failure
 ```
 
 PX4 SITL 应把 Offboard MAVLink UDP 数据发到 `127.0.0.1:14540`；端口被占用时可用 `--port`，并同步修改 SITL 端。运行器配置低速场景：起飞到 1.0 m，以不高于 0.5 m/s 前往导航坐标 `(1,0,1)`，随后在该点保持；不含目标观测或撞击动作。退出或授权丢失时发送一次/重试 POSCTL 请求，但必须从 heartbeat、ACK 和飞行日志确认 PX4 的真实结果。
+
+Linux 可选构建还提供独立的 `px4_uart_smoke`。它默认只接收并统计真实串口上的 MAVLink 字节；只有显式给出 `--send-heartbeat` 或 `--send-ping` 时才发送对应的无运动语义消息。该工具不运行 NavRuntime/NavApp，也没有解锁、模式切换、COMMAND_LONG、setpoint、trajectory、actuator 或 motor 发送路径。使用前必须确认物理针脚、device-tree mux、Linux 设备、权限、波特率、PX4 MAVLink instance、共地和无桨状态，详见 [`tools/px4_uart_smoke/README.md`](../tools/px4_uart_smoke/README.md)。Linux PX4 可选构建因此共有 90 项 CTest；非 Linux 平台仍为 88 项。
 
 CSV 以 100 Hz 记录状态年龄/采样时刻、主机授权、setpoint 计数、Offboard/armed 反馈、ACK、位置、实际速度、命令速度、航点误差和任务状态。状态接收频率可由 `state_sample_ms` 的变化计算，控制频率可由 `setpoints_sent` 计算，命令—速度响应延迟可从同一日志离线估计。
 

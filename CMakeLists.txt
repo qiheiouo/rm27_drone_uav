@@ -133,6 +133,26 @@ if(NAV_ENABLE_PX4_MAVLINK)
     if(WIN32)
         target_link_libraries(px4_sitl_runner PRIVATE ws2_32)
     endif()
+
+    enable_language(CXX)
+    add_library(nav_sitl_control STATIC simulation/px4/sitl_nav.cpp)
+    target_compile_features(nav_sitl_control PUBLIC cxx_std_17)
+    target_include_directories(nav_sitl_control PUBLIC simulation/px4)
+    target_link_libraries(nav_sitl_control PUBLIC nav_px4_mavlink)
+
+    add_executable(nav_sitl simulation/px4/main.cpp)
+    target_link_libraries(nav_sitl PRIVATE nav_sitl_control)
+    if(WIN32)
+        target_link_libraries(nav_sitl PRIVATE ws2_32)
+    endif()
+
+    if(UNIX)
+        add_executable(px4_uart_smoke
+            tools/px4_uart_smoke/px4_uart_smoke.c)
+        target_include_directories(px4_uart_smoke SYSTEM PRIVATE
+            "${MAVLINK_INCLUDE_DIR}")
+        target_link_libraries(px4_uart_smoke PRIVATE nav_px4_mavlink)
+    endif()
 endif()
 
 enable_testing()
@@ -179,6 +199,10 @@ target_link_libraries(test_nav_app_flight_command PRIVATE nav_stm32_port nav_cor
 add_test(NAME test_nav_app_flight_command COMMAND test_nav_app_flight_command)
 
 if(NAV_ENABLE_PX4_MAVLINK)
+    add_executable(test_nav_sitl tests/test_nav_sitl.cpp)
+    target_link_libraries(test_nav_sitl PRIVATE nav_sitl_control)
+    add_test(NAME test_nav_sitl COMMAND test_nav_sitl)
+
     add_executable(test_px4_mavlink_adapter
         tests/test_px4_mavlink_adapter.c)
     target_link_libraries(test_px4_mavlink_adapter PRIVATE nav_px4_mavlink)
@@ -195,6 +219,15 @@ if(NAV_ENABLE_PX4_MAVLINK)
     add_test(NAME px4_sitl_runner_refuses_unsafe COMMAND px4_sitl_runner)
     set_tests_properties(px4_sitl_runner_refuses_unsafe PROPERTIES
         WILL_FAIL TRUE)
+    if(UNIX)
+        add_test(NAME px4_uart_smoke_help COMMAND px4_uart_smoke --help)
+        set_tests_properties(px4_uart_smoke_help PROPERTIES
+            PASS_REGULAR_EXPRESSION "RX-only by default")
+        add_test(NAME px4_uart_smoke_refuses_missing_device
+            COMMAND px4_uart_smoke)
+        set_tests_properties(px4_uart_smoke_refuses_missing_device PROPERTIES
+            WILL_FAIL TRUE)
+    endif()
 endif()
 
 foreach(scenario

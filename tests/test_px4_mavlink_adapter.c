@@ -217,6 +217,7 @@ int main(void)
            POSITION_TARGET_TYPEMASK_YAW_RATE_IGNORE) != 0u);
 
     frame_size = mavlink_msg_to_send_buffer(frame, &message);
+    memset(&parsed, 0, sizeof(parsed));
     memset(&parser_status, 0, sizeof(parser_status));
     for (index = 0u; index < frame_size; index++) {
         if (mavlink_parse_char(MAVLINK_COMM_0, frame[index], &parsed,

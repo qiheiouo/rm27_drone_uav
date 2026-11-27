@@ -1,5 +1,21 @@
 # RM_Drone_Nav
 
+## Linux 本地飞行仿真与调试
+
+`nav_sitl` 是 C++17 的本地 PX4 仿真入口。它复用现有 MAVLink 解析、坐标变换和航点队列，通过 loopback UDP 运行通用起飞、航点、保持、外部速度测试和降落。实体飞控状态可在 Linux 上用已有 `px4_uart_smoke` 探针读取。原 C99 主机仿真和旧入口的说明见下文。
+
+```bash
+cmake -S . -B build/nav-sitl -DNAV_ENABLE_PX4_MAVLINK=ON \
+  -DMAVLINK_INCLUDE_DIR=/absolute/path/to/c_library_v2
+cmake --build build/nav-sitl --target nav_sitl test_nav_sitl
+ctest --test-dir build/nav-sitl -R '^test_nav_sitl$' --output-on-failure
+python3 tools/run_sitl.py --px4-dir /absolute/path/to/PX4-Autopilot
+```
+
+启动器运行 PX4 SITL、Gazebo 和 Tkinter 调试界面，支持 `--profile arena` 切换室内场地、`--scenario velocity` 启用模拟 XYZ 速度、`--waypoint E N U` 指定可重复的测试航点，以及 `--log-dir` 选择新日志目录。当前 Windows 上已经编译并验证离线协议和任务切换，PX4/Gazebo 闭环需要有 PX4 开发环境的 Linux 主机。安装要求、外部速度消息和回放见 [PX4 SITL 手册](docs/px4_sitl.md#linux-仿真主线)。
+
+## 原有代码与历史验证
+
 面向 RoboMaster 2027 空中机器人的任务级自主导航项目。当前仓库提供可在主机回归的 C99 算法核心、仿真与测试入口、STM32 候选适配骨架，以及可选的 PX4/MAVLink PC 适配；它不是已经完成 PX4 SITL 或实机飞行验证的固件，也不绑定最终上层计算平台或定位模块。
 
 > 当前开发顺序：先文档与接口契约，再做最小适配实现，最后进入硬件和飞行验证。主机编译、单元测试或仿真成功均不等价于实机可用。
@@ -76,7 +92,7 @@
 ```powershell
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --parallel 4
-ctest --test-dir build --output-on-failure
+cmake -E chdir build ctest --output-on-failure
 ```
 
 统一质量门禁：
@@ -104,7 +120,7 @@ cmake -DQUALITY_BUILD_DIR=build -DQUALITY_CONFIG=Debug -P cmake/quality_gate.cma
 
 当前 CTest 清单为 84 项，覆盖模块、运行时输入健康、FlightState 外部直通与恢复、FlightCommand 授权/过期/非法值/故障竞争、故障注入、回放与遥测、FCU 参考桥、STM32 装配桩、多机网络和随机场景。这个数字只描述当前测试清单；测试通过只能支持 `Sim-verified`，不能支持“已在硬件验证”或“正式可部署”。
 
-PX4/MAVLink 为可选构建，不改变上述默认 84 项。启用后额外增加适配器、NavApp 组合路径、运行器帮助和不安全启动拒绝 4 项测试。依赖、构建命令、固定 SITL 坐标映射和安全边界见 [PX4 SITL 最小闭环适配与验证手册](docs/px4_sitl.md)。
+PX4/MAVLink 为可选构建，不改变上述默认 84 项。启用后通用构建额外增加适配器、NavApp 组合路径、运行器帮助和不安全启动拒绝 4 项测试；Linux 还增加 UART smoke tool 的帮助与缺少设备拒绝 2 项测试。依赖、构建命令、固定 SITL 坐标映射和安全边界见 [PX4 SITL 最小闭环适配与验证手册](docs/px4_sitl.md)。
 
 ## 目录边界
 
