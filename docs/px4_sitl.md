@@ -6,23 +6,27 @@
 
 ### 环境与运行
 
-使用 Ubuntu 24.04、与所需模型相容的 PX4-Autopilot checkout 和 Gazebo Harmonic。读取实体飞控固件版本后，优先在对应 PX4 版本核查 Offboard、估计状态字段和降落行为。调试窗使用 Python 3.9+ 的 Tkinter，Ubuntu 可安装发行版的 `python3-tk`。在 Windows 上，MinGW 可以构建并测试本地入口。完整仿真需要原生 Ubuntu 或装有 Ubuntu 发行版和图形支持的 WSL2。Windows 宿主机安装 WSL2 需要系统权限，可由设备管理员执行 `wsl --install -d Ubuntu-24.04`。[PX4 Ubuntu 开发环境](https://docs.px4.io/main/en/dev_setup/dev_env_linux_ubuntu) · [PX4 WSL2 开发环境](https://docs.px4.io/main/en/dev_setup/dev_env_windows_wsl)
+使用 Ubuntu 24.04、PX4 v1.17.0、Gazebo Harmonic、CMake、支持 C++17 的 GCC 和 Python 3。Tkinter 使用发行版的 `python3-tk`。已有 ROS 2 Jazzy 的环境可以复用其 Gazebo Harmonic，启动前确认 `gz sim --versions` 能找到 Sim 8。本机使用 Sim 8.10.0。全新安装参考 [PX4 v1.17 Ubuntu 开发环境](https://docs.px4.io/v1.17/en/dev_setup/dev_env_linux_ubuntu)。
+
+PX4 源码需包含 `Tools/simulation/gz` 子模块。已有 `build/px4_sitl_default/bin/px4`、airframe、Gazebo 模型和插件时可直接启动。首次构建先运行 `make -C /absolute/path/to/PX4-Autopilot px4_sitl`。导航构建复用已有 MAVLink common 生成头文件。
 
 ```bash
 cmake -S . -B build/nav-sitl -DNAV_ENABLE_PX4_MAVLINK=ON \
   -DMAVLINK_INCLUDE_DIR=/absolute/path/to/c_library_v2
-cmake --build build/nav-sitl --target nav_sitl test_nav_sitl
+cmake --build build/nav-sitl --target nav_sitl test_nav_sitl px4_uart_smoke
 ctest --test-dir build/nav-sitl -R '^test_nav_sitl$' --output-on-failure
 
 python3 tools/run_sitl.py --px4-dir /absolute/path/to/PX4-Autopilot
 python3 tools/run_sitl.py --px4-dir /absolute/path/to/PX4-Autopilot \
-  --profile arena --scenario velocity \
-  --waypoint 0.7 0 0.9 --waypoint 0.9 0.4 0.9 --log-dir build/flight-session
+  --profile arena --gz-target gz_x500_flow --scenario velocity \
+  --waypoint 0.70 0 0.90 --waypoint 0.90 0.40 0.90
 ```
 
-首次构建 PX4 可能超过导航等待时间。先在 PX4 checkout 中完成对应的官方 SITL 构建，或增加 `--duration-s`。默认运行官方 X500。室内场地 `indoor_lab.sdf` 提供 28 m × 15 m 纹理地面、起飞平台、围挡和静态碰撞体。可加 `--gz-target gz_x500_lidar_down` 测试下视测距，`--headless --no-gui` 用于只有服务器的环境。QGroundControl 可单独开启。日志目录默认为 `build/sitl-logs/<时间>`。已有日志的目录需要换一个新路径。
+默认使用官方 X500 场景。`arena` 使用仓库的 28 m × 15 m 室内场景和带纹理的平坦起飞区。图形会话同时打开 Gazebo 和导航调试窗。`--headless` 只运行 Gazebo 服务端，`--no-gui` 关闭 Tkinter。使用光流或 GPU 测距模型时，Gazebo 服务端仍需可用的传感器渲染环境。QGroundControl 可独立连接本机 PX4 的 GCS UDP 端口 `14550`。导航接收端为 `14540`。
 
-PX4 仿真里的落地和解锁以 `HEARTBEAT`、`EXTENDED_SYS_STATE` 为依据。导航依赖新鲜的局部位置、姿态及 `ESTIMATOR_STATUS`，固定周期复用有效缓存。重复和倒序上报不会刷新数据年龄。状态失效时停止 setpoint，故障后的旧任务保持结束状态，同时短时间记录飞控反馈。通过 `--fly` 发起一次本地仿真任务；直接运行 `nav_sitl` 默认观测。最后一条位置设定值交接给 PX4 Land，只有收到着陆且解除 armed 的反馈才把任务标为完成。
+每个会话的 PX4 参数和 ULog 写在 `build/sitl-logs/<时间>/px4/`，同级保存 `nav.csv`、`truth.csv`、PX4、Gazebo 和 GUI 日志。`--log-dir` 可指定一个新目录。启动器在会话结束后关闭其子进程。仿真会话关闭 GCS 失联要求，以便单独运行导航 GUI。PX4 的 Offboard 失流降落仍生效。
+
+PX4 仿真里的落地和解锁以 `HEARTBEAT`、`EXTENDED_SYS_STATE` 为依据。导航依赖新鲜的局部位置、姿态及 `ESTIMATOR_STATUS`，固定周期复用有效缓存。重复和倒序上报不会刷新数据年龄。无 GNSS 时，PX4 初始 Hold 模式的预检会因全球位置缺失而保持 `UNINIT`。本地仿真只在飞控未解锁、地面反馈新鲜且 EKF2 报告水平辅助时允许预发送当前位置，收到 Offboard 和 `STANDBY` 后才请求虚拟解锁。状态失效时停止发送设定值。直接运行 `nav_sitl` 默认观测。
 
 ### 速度测试接口
 
@@ -36,28 +40,37 @@ PX4 仿真里的落地和解锁以 `HEARTBEAT`、`EXTENDED_SYS_STATE` 为依据�
 
 ### 无 GPS 配置与日志
 
-`arena` 使用所选官方 Gazebo 机型默认的传感器和融合配置。现代 Gazebo 的光流插件、下视相机和测距需与具体 PX4 checkout 验证。本仓库提供支持 `sihsim_quadx_flow` 的 PX4 版本可用的替代入口。
+`--profile arena --gz-target gz_x500_flow` 使用 PX4 官方下视摄像头和 GPU 测距模型。Gazebo 光流插件从相机图像计算角位移。PX4 接收光流、测距和 IMU，关闭 GNSS 与外部视觉融合。室内平地配置使用测距作为高度参考，使离地时的光流估计能继续使用有效离地高度。该高度参考适用于航点所在的平坦测试区。
 
-```bash
-python3 tools/run_sitl.py --px4-dir /absolute/path/to/PX4-Autopilot --profile sih-flow
-```
+GUI 的「光流输入」取自 `OPTICAL_FLOW_RAD`，展示最近样本的质量或接收超时。EKF2 的融合状态以 ULog 的 `estimator_status_flags`、`estimator_aid_src_optical_flow` 和测距融合数据为准。空中的 3D 场景、机体和光流传感器均运行在 Gazebo。支持 `sihsim_quadx_flow` 的 PX4 构建仍可使用 `--profile sih-flow` 运行 PX4 内部传感器仿真。[PX4 光流说明](https://docs.px4.io/v1.17/en/sensor/optical_flow)
 
-该配置请求关闭 GNSS 和外部视觉融合，并启用光流融合。首次联调应在 ULog 检查 `estimator_status_flags` 及光流、测距、局部位置和速度，确认 PX4 实际采用的传感器。光流健康显示为 MAVLink `SYS_STATUS` 摘要，融合判定以 ULog 为准。SIH 用于传感器与飞控联调。Gazebo 场地碰撞和测距变化由三维场景负责。[PX4 光流仿真](https://docs.px4.io/main/en/sensor/optical_flow#simulation)
-
-Gazebo 观察程序从 `/world/<world>/pose/info` 写入独立的 `truth.csv`。GUI 将两条轨迹分别对齐起点并按同机时间显示。需要正式计算误差时，应确认起点采样和时间对齐。真值只流向 CSV 和 GUI，导航进程没有真值输入。回放示例：
+Gazebo 观察程序从 `/world/<world>/pose/info` 写入独立的 `truth.csv`。GUI 按同机时间对齐首条有效导航样本与最近的真值样本，再显示相对轨迹。两条曲线仍受 EKF 局部坐标与 Gazebo 世界坐标的对齐精度影响。真值只流向 CSV 和 GUI。回放示例：
 
 ```bash
 python3 tools/nav_debug.py --replay --log build/flight-session/nav.csv \
   --truth build/flight-session/truth.csv
 ```
 
-### 验证范围
+### Ubuntu 实测结果
 
-Windows MinGW 构建和针对性 CTest 覆盖 50 Hz 遥测与 100 Hz 控制周期、重复和倒序包、状态断流、撤权后恢复、坐标转换、位置与速度的 MAVLink 掩码、外部速度失效以及任务状态转换。现场验证前仍需在 Linux 运行真实 PX4/Gazebo 会话、确认无 GPS 融合来源，并读出实体飞控的固件版本、实际消息流和传感器健康。
+2026-11-28 在 Ubuntu 24.04.4 x86-64、PX4 v1.17.0、Gazebo Sim 8.10.0 上完成两次室内无 GNSS 双航点会话。均完成虚拟起飞、航点、悬停和降落，最终收到 `armed=0`、`landed=1`，启动器退出码为 0。上方带外部速度测试的命令对应 `build/linux-arena-velocity/`，耗时 50.7 s。导航在悬停中收到 0.2 m/s 和有效零速，分别验证断流超时与显式失效后回到位置保持。GUI 实时展示轨迹、真值、三轴速度、状态和日志。三个速度相关按钮另用本机 UDP 接收端核对了发包。构建产物和会话日志保留在验证主机的 `build/` 目录。
+
+- PX4 ULog 记录 2142 条光流和 2142 条下视测距样本。测距约 0.17–0.91 m。光流融合标志出现在 96.1% 的 estimator flag 记录中，光流 aid-source 的 `fused` 占 92.2%。
+- 原始模拟 GNSS 上报 `fix_type=0` 和零卫星。EKF2 的 GNSS 位置、GNSS 速度和外部视觉融合标志全程为零。测距用于高度参考，气压和 IMU 也进入估计器。
+- 以起飞阶段的共同时间对齐两份 CSV，航段中估计与真值的最大水平轨迹差约为 0.59 m。这是显示数据得到的近似差值，说明无 GNSS 场景仍有可见漂移。
+- Linux 主机的 UDP 回环实测可用。Codex 受限运行环境会在创建 IPv4 UDP socket 时返回 `EPERM`。旧室内场地缺少 Gazebo 球面坐标，造成 NavSat 和磁力计无更新，表现为收到 MAVLink 心跳但没有可用位置。现有 Windows 记录缺少数据报或 socket 错误证据，无法确认其历史故障与上述现象是否同源。
+- 默认 X500 的遥测还复现了局部原点高于地面的位置样本。适配器保留有符号的 ENU 高度，并在高度为负时清除可选的非负高度有效位。修复后，官方 X500 默认场景通过无界面的单航点闭环，30.6 s 后收到落地和解除解锁反馈。
+- 已完成导航状态机、MAVLink 适配器和 UART 诊断入口共四项针对性 CTest。QGroundControl Linux 端及 SIH 替代入口未在本轮运行。
+
+### 硬件验证边界
+
+- ARM Linux 目标板的编译与运行待验证。
+- `px4_uart_smoke` 在 x86-64 主机的只读伪终端测试中解析了 54 帧，发出 0 帧。实体 UART 尚未接入，待核对 PX4 固件、端口和收到的遥测内容及时间戳。接口见 [探针说明](../tools/px4_uart_smoke/README.md)。
+- 本轮光流与下视测距来自 Gazebo 传感器模型。物理传感器的读数质量、时间对齐和 EKF2 融合仍需硬件验证。
 
 ## 历史 C99 运行器
 
-> 状态（2026-10-16）：PX4/MAVLink 适配代码为 `Implemented / Sim-verified（主机离线协议与组合路径）`；真实 PX4 SITL 会话为 `未验证`。本机没有 WSL Linux 发行版、Docker 或 PX4-Autopilot 源码，因此本阶段总判定为 `Modify`，不得把本文中的运行入口或 Mock/离线消息测试表述为 SITL 已飞行。
+以下记录保留 2026-10-16 的验证范围，适用于 `platform/host/px4_sitl_runner.c`。该运行器当时完成了主机离线协议与组合路径验证。当前 Linux `nav_sitl` 的真实软件在环结果见上文。
 
 ## 1. 选型与边界
 

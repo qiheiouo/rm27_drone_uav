@@ -34,6 +34,8 @@ typedef struct {
     uint32_t imu_timeout_ms;
     /* Proper rotation from PX4 local NED vectors into navigation local z-up. */
     Quatf ned_to_nav;
+    /* Local SITL may need a disarmed ground prestream before Offboard is ready. */
+    uint8_t sitl_allow_disarmed_prestream;
 } Px4MavlinkConfig;
 
 typedef struct {

@@ -154,7 +154,7 @@ void request_streams(const LoopbackSocket &socket, const sockaddr_in &peer,
         {MAVLINK_MSG_ID_ATTITUDE_QUATERNION, 20000},
         {MAVLINK_MSG_ID_ESTIMATOR_STATUS, 100000},
         {MAVLINK_MSG_ID_EXTENDED_SYS_STATE, 200000},
-        {MAVLINK_MSG_ID_SYS_STATUS, 500000},
+        {MAVLINK_MSG_ID_OPTICAL_FLOW_RAD, 100000},
         {MAVLINK_MSG_ID_DISTANCE_SENSOR, 100000},
     };
     for (const auto &stream : streams) {

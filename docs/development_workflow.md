@@ -1,6 +1,6 @@
 # 开发流程与工程规范
 
-本文规定 RM_Drone_Nav 的分阶段开发、Git、接口、质量和证据管理方式。它参考 `rm2027_navigation` 中实际存在的 `docs/development_workflow.md`、`docs/research_integration_deployment_principles.md`、`docs/research_asset_and_git_management_principles.md` 和 `docs/repository_workspaces.md`，但已按空中机器人 C99 核心、飞行安全和硬件未定状态重新定义。
+本文规定 RM_Drone_Nav 的分阶段开发、Git、接口、质量和证据管理方式。它参考 `rm2027_navigation` 中实际存在的 `docs/development_workflow.md`、`docs/research_integration_deployment_principles.md`、`docs/research_asset_and_git_management_principles.md` 和 `docs/repository_workspaces.md`，并结合现有软件、飞行安全和 ARM Linux 机载目标。
 
 ## 1. 规范迁移结论
 
@@ -192,12 +192,10 @@ armed/接受/执行。参考接收端对合法禁用包先应用 `motion_enabled
 
 ## 8. C99、C++ 与平台依赖
 
-- `core/`、可复用 `perception/` 和协议无关 `flight/` 继续使用 C99 与固定宽度类型。
-- 核心不依赖 HAL、POSIX、线程、文件系统、ROS 2、Docker 或具体 SDK。
-- 不因候选 ARM Linux 平台而整体迁移 C++。
-- 新 C++17/20 只用于 Linux 设备/协议 SDK、线程/IPC、进程生命周期或复杂资源管理，并通过 `extern "C"`、固定大小 POD、显式缓冲区与错误码连接 C 核心。
-- 不跨 ABI 暴露 STL 容器、异常、RTTI 对象或隐式所有权。
-- MCU 适配层避免动态分配和阻塞 IO；Linux 适配层即使可用动态资源，也不得改变核心确定性语义。
+- 开发与仿真优先使用原生 Ubuntu 24.04 LTS。机载计算目标为 ARM Linux。
+- 保留并复用现有 C99 核心和 C 接口。新模块按任务需要使用 C++17 和 POSIX。Windows 与 STM32 兼容按具体需求维护。
+- 现有 C ABI 边界使用 `extern "C"`、明确的结构体布局、缓冲区所有权和错误码。
+- 延续现有运行时的状态校验、时效检查和故障处理。
 
 ## 9. 外部代码与依赖
 

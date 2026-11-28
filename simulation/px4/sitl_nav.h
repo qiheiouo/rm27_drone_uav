@@ -42,8 +42,8 @@ public:
 private:
     Px4MavlinkAdapter adapter_{};
     std::optional<std::uint32_t> attitude_boot_, landed_at_, flow_at_, range_at_;
-    std::optional<std::uint64_t> estimator_boot_;
-    const char *flow_status_{"unknown"};
+    std::optional<std::uint64_t> estimator_boot_, flow_boot_;
+    const char *flow_status_{"no_samples"};
     float range_m_{};
 };
 
@@ -71,6 +71,7 @@ private:
     Stage stage_{Stage::Waiting};
     const char *event_{"waiting_for_px4"};
     bool fly_, external_demo_;
+    bool route_completed_{};
     Vec3f origin_{}, hold_{};
     float yaw_{};
     WaypointQueue route_{};

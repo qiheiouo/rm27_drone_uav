@@ -57,6 +57,7 @@ Telemetry::Telemetry()
     Px4MavlinkConfig cfg{};
     px4_mavlink_config_default(&cfg);
     cfg.state_timeout_ms = state_ttl;
+    cfg.sitl_allow_disarmed_prestream = 1;
     px4_mavlink_init(&adapter_, &cfg);
 }
 
@@ -103,15 +104,16 @@ bool Telemetry::ingest(const mavlink_message_t &message, std::uint32_t now)
     case MAVLINK_MSG_ID_EXTENDED_SYS_STATE:
         landed_at_ = now;
         break;
-    case MAVLINK_MSG_ID_SYS_STATUS: {
-        mavlink_sys_status_t status{};
-        mavlink_msg_sys_status_decode(&message, &status);
-        constexpr auto optical_flow = MAV_SYS_STATUS_SENSOR_OPTICAL_FLOW;
-        if (!(status.onboard_control_sensors_present & optical_flow)) flow_status_ = "absent";
-        else if (!(status.onboard_control_sensors_enabled & optical_flow)) flow_status_ = "disabled";
-        else if (!(status.onboard_control_sensors_health & optical_flow)) flow_status_ = "unhealthy";
-        else flow_status_ = "healthy";
+    case MAVLINK_MSG_ID_OPTICAL_FLOW_RAD: {
+        mavlink_optical_flow_rad_t flow{};
+        mavlink_msg_optical_flow_rad_decode(&message, &flow);
+        if (flow.integration_time_us == 0 || !std::isfinite(flow.integrated_x) ||
+            !std::isfinite(flow.integrated_y) || (flow_boot_ && !newer(flow.time_usec, *flow_boot_))) {
+            return false;
+        }
+        flow_boot_ = flow.time_usec;
         flow_at_ = now;
+        flow_status_ = flow.quality > 0 ? "sample_ok" : "quality_zero";
         return true;
     }
     case MAVLINK_MSG_ID_DISTANCE_SENSOR: {
@@ -137,16 +139,22 @@ Vehicle Telemetry::read(std::uint32_t now)
     Vehicle sample;
     px4_mavlink_get_feedback(&adapter_, now, &sample.feedback);
     sample.landed_fresh = sample.feedback.link_active && fresh_at(landed_at_, now, feedback_ttl);
-    sample.valid = adapter_.estimator_seen &&
-                   !(adapter_.estimator_flags &
-                     (ESTIMATOR_CONST_POS_MODE | ESTIMATOR_ACCEL_ERROR)) &&
+    const auto flags = adapter_.estimator_flags;
+    // PX4 v1.17 sets CONST_POS_MODE at rest even while horizontal aiding is active.
+    const bool aided = flags & ESTIMATOR_PRED_POS_HORIZ_REL;
+    const bool aided_on_ground = aided && sample.landed_fresh &&
+                                 sample.feedback.landed_state == MAV_LANDED_STATE_ON_GROUND;
+    sample.valid = adapter_.estimator_seen && !(flags & ESTIMATOR_ACCEL_ERROR) &&
+                   (!(flags & ESTIMATOR_CONST_POS_MODE) || aided) &&
+                   (sample.feedback.system_status != MAV_STATE_UNINIT || aided_on_ground) &&
                    px4_mavlink_get_flight_state(&adapter_, now, &sample.state, &sample.age_ms);
     return sample;
 }
 
 const char *Telemetry::flow(std::uint32_t now) const
 {
-    return fresh_at(flow_at_, now, feedback_ttl) ? flow_status_ : "unknown";
+    if (!flow_at_) return "no_samples";
+    return fresh_at(flow_at_, now, feedback_ttl) ? flow_status_ : "stale";
 }
 
 std::optional<float> Telemetry::range(std::uint32_t now) const
@@ -233,14 +241,20 @@ Decision Navigation::step(std::uint32_t now, const Vehicle &vehicle, const Exter
         if (!fly_ || !vehicle.valid || !on_ground || vehicle.feedback.armed) return {};
         origin_ = hold_ = vehicle.state.position_m;
         yaw_ = quat_to_yaw(vehicle.state.attitude_body_to_nav);
-        for (std::uint8_t index = 0; index < route_.count; ++index) {
-            route_.items[index].pos = vec3_add(origin_, route_.items[index].pos);
-        }
         enter(Stage::Starting, now, "prestream_position");
     }
 
     if (stage_ == Stage::Landing && on_ground && !vehicle.feedback.armed) {
-        enter(Stage::Done, now, "landed_and_disarmed");
+        if (route_completed_) enter(Stage::Done, now, "landed_and_disarmed");
+        else enter(Stage::Fault, now, event_);
+        return {};
+    }
+    const bool px4_landing = vehicle.feedback.link_active &&
+                             ((vehicle.feedback.custom_mode >> 16) & 0xffu) == 4u &&
+                             ((vehicle.feedback.custom_mode >> 24) & 0xffu) == 6u;
+    if (stage_ == Stage::Landing && px4_landing) {
+        // After handoff, landed/disarmed feedback can outlast a usable estimator.
+        if (now - entered_ > 20000) stop("landing_feedback_timeout");
         return {};
     }
     if (!vehicle.valid) {
@@ -267,12 +281,22 @@ Decision Navigation::step(std::uint32_t now, const Vehicle &vehicle, const Exter
             return {};
         }
         if (vehicle.feedback.armed && vehicle.feedback.offboard_active) {
-            hold_.z = origin_.z + takeoff_height;
+            // The estimator can align its heading or origin during the ground prestream.
+            origin_ = hold_ = position;
+            yaw_ = quat_to_yaw(vehicle.state.attitude_body_to_nav);
+            for (std::uint8_t index = 0; index < route_.count; ++index) {
+                route_.items[index].pos = vec3_add(origin_, route_.items[index].pos);
+            }
+            hold_.z += takeoff_height;
             enter(Stage::Takeoff, now, "px4_armed_offboard");
             return {Output::Position, Request::None, hold_, yaw_};
         }
-        return {Output::Position, now - entered_ < 1200 ? Request::None :
-                (vehicle.feedback.offboard_active ? Request::Arm : Request::Offboard), hold_, yaw_};
+        if (now - entered_ < 1200) return {Output::Position, Request::None, hold_, yaw_};
+        if (!vehicle.feedback.offboard_active) {
+            return {Output::Position, Request::Offboard, hold_, yaw_};
+        }
+        return {Output::Position, vehicle.feedback.system_status == MAV_STATE_STANDBY ?
+                Request::Arm : Request::None, hold_, yaw_};
     case Stage::Takeoff:
         if (vec3_dist(position, hold_) <= 0.15f && vehicle.landed_fresh &&
             vehicle.feedback.landed_state == MAV_LANDED_STATE_IN_AIR &&
@@ -309,6 +333,7 @@ Decision Navigation::step(std::uint32_t now, const Vehicle &vehicle, const Exter
         // A velocity demo uses a fixed window. New packets cannot extend the flight.
         if (now - hold_started_ >= (external_demo_ ? 15000u : 3000u)) {
             hold_ = position;
+            route_completed_ = true;
             enter(Stage::Landing, now, "demo_completed");
         } else if (external_demo_ && external.sent_ms > external_after_ && external.fresh(now)) {
             if (stage_ != Stage::External) enter(Stage::External, now, "external_speed_active");
@@ -328,9 +353,6 @@ Decision Navigation::step(std::uint32_t now, const Vehicle &vehicle, const Exter
             stop("landing_feedback_timeout");
             return {};
         }
-        // Stop streaming once HEARTBEAT confirms mode exit. Keep observing landed state.
-        const bool px4_landing = ((vehicle.feedback.custom_mode >> 16) & 0xffu) == 4u &&
-                                 ((vehicle.feedback.custom_mode >> 24) & 0xffu) == 6u;
         return {vehicle.feedback.offboard_active ? Output::Position : Output::None,
                 px4_landing || on_ground ? Request::None : Request::Land, hold_, yaw_};
     }

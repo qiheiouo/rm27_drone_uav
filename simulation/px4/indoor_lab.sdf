@@ -15,6 +15,14 @@
     <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
       <render_engine>ogre2</render_engine>
     </plugin>
+    <plugin filename="libOpticalFlowSystem.so" name="custom::OpticalFlowSystem"/>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>47.397971</latitude_deg>
+      <longitude_deg>8.546164</longitude_deg>
+      <elevation>0</elevation>
+    </spherical_coordinates>
     <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"/>
     <scene>
       <ambient>0.45 0.49 0.53 1</ambient>
@@ -51,10 +59,275 @@
       <static>true</static>
       <pose>0 0 0.08 0 0 0</pose>
       <link name="deck">
-        <collision name="deck"><geometry><box><size>1.5 1.5 0.16</size></box></geometry></collision>
+        <collision name="deck"><geometry><box><size>4.8 4.8 0.16</size></box></geometry></collision>
         <visual name="surface">
-          <geometry><box><size>1.5 1.5 0.16</size></box></geometry>
-          <material><diffuse>0.22 0.49 0.58 1</diffuse></material>
+          <geometry><box><size>4.8 4.8 0.16</size></box></geometry>
+          <material><ambient>0.72 0.72 0.72 1</ambient><diffuse>0.72 0.72 0.72 1</diffuse></material>
+        </visual>
+        <!-- High-contrast features in both axes for the downward 100 x 100 camera. -->
+        <visual name="x_line_11">
+          <pose>-2.25 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_11">
+          <pose>0 -2.25 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_12">
+          <pose>-2 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_12">
+          <pose>0 -2 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_13">
+          <pose>-1.75 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_13">
+          <pose>0 -1.75 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_14">
+          <pose>-1.5 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_14">
+          <pose>0 -1.5 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_15">
+          <pose>-1.25 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.35 0.35 0.35 1</ambient><diffuse>0.35 0.35 0.35 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_15">
+          <pose>0 -1.25 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.35 0.35 0.35 1</ambient><diffuse>0.35 0.35 0.35 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_16">
+          <pose>-1 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_16">
+          <pose>0 -1 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_17">
+          <pose>-0.75 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_17">
+          <pose>0 -0.75 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_18">
+          <pose>-0.5 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_18">
+          <pose>0 -0.5 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_19">
+          <pose>-0.25 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_19">
+          <pose>0 -0.25 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_20">
+          <pose>0 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.35 0.35 0.35 1</ambient><diffuse>0.35 0.35 0.35 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_20">
+          <pose>0 0 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.35 0.35 0.35 1</ambient><diffuse>0.35 0.35 0.35 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_21">
+          <pose>0.25 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_21">
+          <pose>0 0.25 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_22">
+          <pose>0.5 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_22">
+          <pose>0 0.5 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_23">
+          <pose>0.75 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_23">
+          <pose>0 0.75 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_24">
+          <pose>1 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_24">
+          <pose>0 1 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_25">
+          <pose>1.25 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.35 0.35 0.35 1</ambient><diffuse>0.35 0.35 0.35 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_25">
+          <pose>0 1.25 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.35 0.35 0.35 1</ambient><diffuse>0.35 0.35 0.35 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_26">
+          <pose>1.5 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_26">
+          <pose>0 1.5 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_27">
+          <pose>1.75 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_27">
+          <pose>0 1.75 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_28">
+          <pose>2 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_28">
+          <pose>0 2 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="x_line_29">
+          <pose>2.25 0 0.083 0 0 0</pose>
+          <geometry><box><size>0.025 4.8 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="y_line_29">
+          <pose>0 2.25 0.083 0 0 0</pose>
+          <geometry><box><size>4.8 0.025 0.004</size></box></geometry>
+          <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="patch_0">
+          <pose>-1.35 -0.65 0.084 0 0 0</pose>
+          <geometry><box><size>0.18 0.42 0.006</size></box></geometry>
+          <material><ambient>0.15 0.15 0.15 1</ambient><diffuse>0.15 0.15 0.15 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="patch_1">
+          <pose>-0.8 1.15 0.084 0 0 0</pose>
+          <geometry><box><size>0.31 0.16 0.006</size></box></geometry>
+          <material><ambient>0.25 0.25 0.25 1</ambient><diffuse>0.25 0.25 0.25 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="patch_2">
+          <pose>-0.25 -1.45 0.084 0 0 0</pose>
+          <geometry><box><size>0.22 0.37 0.006</size></box></geometry>
+          <material><ambient>0.10 0.10 0.10 1</ambient><diffuse>0.10 0.10 0.10 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="patch_3">
+          <pose>0.45 0.65 0.084 0 0 0</pose>
+          <geometry><box><size>0.41 0.19 0.006</size></box></geometry>
+          <material><ambient>0.30 0.30 0.30 1</ambient><diffuse>0.30 0.30 0.30 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="patch_4">
+          <pose>0.95 -0.95 0.084 0 0 0</pose>
+          <geometry><box><size>0.27 0.33 0.006</size></box></geometry>
+          <material><ambient>0.12 0.12 0.12 1</ambient><diffuse>0.12 0.12 0.12 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
+        </visual>
+        <visual name="patch_5">
+          <pose>1.55 1.3 0.084 0 0 0</pose>
+          <geometry><box><size>0.36 0.24 0.006</size></box></geometry>
+          <material><ambient>0.22 0.22 0.22 1</ambient><diffuse>0.22 0.22 0.22 1</diffuse></material>
+          <cast_shadows>false</cast_shadows>
         </visual>
       </link>
     </model>

@@ -165,6 +165,15 @@ int main(void)
                                         &age_ms));
     adapter.cfg.heartbeat_timeout_ms = cfg.heartbeat_timeout_ms;
 
+    (void)mavlink_msg_local_position_ned_pack(1u, MAV_COMP_ID_AUTOPILOT1,
+        &message, 104u, 1.0f, 2.0f, 0.04f, 4.0f, 5.0f, -6.0f);
+    CHECK(px4_mavlink_ingest(&adapter, &message, 104u) ==
+          PX4_MAVLINK_ACCEPTED);
+    CHECK(!(adapter.state.valid_mask & FCU_STATE_VALID_HEIGHT));
+    CHECK(px4_mavlink_get_flight_state(&adapter, 104u, &flight_state,
+                                       &age_ms));
+    CHECK(nearf(flight_state.position_m.z, -0.04f));
+
     send_estimator_status(&adapter, 105u, ESTIMATOR_ATTITUDE);
     CHECK(!px4_mavlink_get_flight_state(&adapter, 105u, &flight_state,
                                         &age_ms));

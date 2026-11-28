@@ -217,7 +217,13 @@ Px4MavlinkIngestResult px4_mavlink_ingest(
             adapter->cfg.ned_to_nav, ned_velocity);
         adapter->state.height_m = adapter->state.local_position.z;
         adapter->state.valid_mask |= FCU_STATE_VALID_LOCAL_POSITION |
-            FCU_STATE_VALID_LOCAL_VELOCITY | FCU_STATE_VALID_HEIGHT;
+            FCU_STATE_VALID_LOCAL_VELOCITY;
+        /* The EKF local origin can be above the vehicle, even on the ground. */
+        if (adapter->state.height_m >= 0.0f) {
+            adapter->state.valid_mask |= FCU_STATE_VALID_HEIGHT;
+        } else {
+            adapter->state.valid_mask &= ~FCU_STATE_VALID_HEIGHT;
+        }
         adapter->position_received_ms = received_at_ms;
         adapter->position_seen = 1u;
         return PX4_MAVLINK_ACCEPTED;
@@ -326,7 +332,11 @@ uint8_t px4_mavlink_get_flight_state(Px4MavlinkAdapter *adapter,
     adapter->state.external_control_active =
         adapter->feedback.offboard_active;
     adapter->state.estimator_healthy = estimator_valid &&
-        system_status_allows_state(adapter->feedback.system_status);
+        (system_status_allows_state(adapter->feedback.system_status) ||
+         (adapter->cfg.sitl_allow_disarmed_prestream &&
+          !adapter->feedback.armed &&
+          adapter->feedback.system_status == MAV_STATE_UNINIT &&
+          adapter->feedback.landed_state == MAV_LANDED_STATE_ON_GROUND));
     if (!fcu_state_to_flight_state(&adapter->state, sample_received_ms,
                                    flight_state)) {
         return 0u;

@@ -36,11 +36,12 @@ WaypointQueue route(Vec3f waypoint)
     return waypoints;
 }
 
-void heartbeat(sitl::Telemetry &telemetry, std::uint32_t now)
+void heartbeat(sitl::Telemetry &telemetry, std::uint32_t now,
+               std::uint8_t status = MAV_STATE_STANDBY)
 {
     mavlink_message_t message{};
     mavlink_msg_heartbeat_pack(1, 1, &message, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4,
-                               MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 0, MAV_STATE_STANDBY);
+                               MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 0, status);
     CHECK(ingest_datagram(telemetry, message, now));
 }
 
@@ -119,6 +120,33 @@ void test_multirate_and_loss()
     CHECK(!telemetry.read(2600).feedback.link_active);
 }
 
+void test_px4_aiding_at_rest()
+{
+    sitl::Telemetry telemetry;
+    heartbeat(telemetry, 90, MAV_STATE_UNINIT);
+    landed(telemetry, 90);
+    CHECK(position(telemetry, 100, 100));
+    attitude(telemetry, 100, 100);
+
+    constexpr auto at_rest = good_flags | ESTIMATOR_CONST_POS_MODE;
+    estimator(telemetry, 110, at_rest);
+    CHECK(!telemetry.read(110).valid);
+    estimator(telemetry, 120, at_rest | ESTIMATOR_PRED_POS_HORIZ_REL);
+    CHECK(telemetry.read(120).valid);
+    estimator(telemetry, 130, at_rest | ESTIMATOR_PRED_POS_HORIZ_REL | ESTIMATOR_ACCEL_ERROR);
+    CHECK(!telemetry.read(130).valid);
+
+    mavlink_message_t message{};
+    mavlink_msg_extended_sys_state_pack(1, 1, &message, MAV_VTOL_STATE_UNDEFINED, MAV_LANDED_STATE_IN_AIR);
+    CHECK(telemetry.ingest(message, 140));
+    estimator(telemetry, 150, at_rest | ESTIMATOR_PRED_POS_HORIZ_REL);
+    CHECK(!telemetry.read(150).valid);  // UNINIT is only allowed on the ground.
+    heartbeat(telemetry, 160, MAV_STATE_ACTIVE);
+    CHECK(telemetry.read(160).valid);  // Landed and estimator packets arrive independently.
+    estimator(telemetry, 170, at_rest);
+    CHECK(!telemetry.read(170).valid);
+}
+
 void test_demo_and_packets()
 {
     auto waypoints = route({0.6f, 0.0f, 0.9f});
@@ -133,9 +161,12 @@ void test_demo_and_packets()
     CHECK(nav.step(0, vehicle, external).request == sitl::Request::None);
     CHECK(nav.step(1200, vehicle, external).request == sitl::Request::Offboard);
     vehicle.feedback.offboard_active = true;
-    CHECK(nav.step(1210, vehicle, external).request == sitl::Request::Arm);
+    vehicle.feedback.system_status = MAV_STATE_UNINIT;
+    CHECK(nav.step(1210, vehicle, external).request == sitl::Request::None);
+    vehicle.feedback.system_status = MAV_STATE_STANDBY;
+    CHECK(nav.step(1220, vehicle, external).request == sitl::Request::Arm);
     vehicle.feedback.armed = true;
-    CHECK(near(nav.step(1220, vehicle, external).target.z, 0.9f));
+    CHECK(near(nav.step(1230, vehicle, external).target.z, 0.9f));
     CHECK(nav.stage() == sitl::Stage::Takeoff);
     vehicle.feedback.landed_state = MAV_LANDED_STATE_IN_AIR;
     vehicle.state.position_m.z = 0.9f;
@@ -196,7 +227,10 @@ void test_demo_and_packets()
     mavlink_msg_command_long_decode(&land_request, &command);
     CHECK(command.command == MAV_CMD_NAV_LAND);
     vehicle.feedback.offboard_active = false;
+    vehicle.feedback.custom_mode = (4u << 16) | (6u << 24);
+    vehicle.valid = false;
     CHECK(nav.step(18010, vehicle, external).output == sitl::Output::None);
+    CHECK(nav.stage() == sitl::Stage::Landing);
     vehicle.feedback.landed_state = MAV_LANDED_STATE_ON_GROUND;
     CHECK(nav.step(18020, vehicle, external).request == sitl::Request::None);
     vehicle.feedback.armed = false;
@@ -208,6 +242,7 @@ void test_demo_and_packets()
 int main()
 {
     test_multirate_and_loss();
+    test_px4_aiding_at_rest();
     test_demo_and_packets();
     std::cout << "SITL navigation protocol and state transitions passed\n";
 }

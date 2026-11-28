@@ -221,7 +221,7 @@ class Dashboard:
         range_text = f"{range_m:.2f} m" if math.isfinite(range_m) else "—"
         self.status.configure(text=(
             f"任务 {row.get('stage')}    来源 {row.get('source')}    PX4 {row.get('mode')}    "
-            f"链路 {link}    定位 {row.get('state_valid')}    光流 {row.get('flow')}    "
+            f"链路 {link}    定位 {row.get('state_valid')}    光流输入 {row.get('flow')}    "
             f"下视 {range_text}    解锁 {row.get('armed')}    着陆 {row.get('landed')}"))
         position = [numeric(row, axis) for axis in ("east", "north", "up")]
         if all(map(math.isfinite, position)):
@@ -258,10 +258,11 @@ class Dashboard:
         altitude = [list(zip(elapsed, [numeric(sample, "up") - up_start for sample in rows]))]
         if self.truth and self.truth.rows and first:
             raw = self.truth.rows
-            reference = raw[0]
+            start_wall = numeric(first, "unix_ms")
+            reference = min(raw, key=lambda sample: abs(numeric(sample, "unix_ms") - start_wall))
             origin_wall = numeric(self.nav.rows[0], "unix_ms")
             trace = [sample for sample in raw[::max(1, math.ceil(len(raw) / 1000))]
-                     if numeric(sample, "unix_ms") <= wall]
+                     if start_wall <= numeric(sample, "unix_ms") <= wall]
             xy.append([(numeric(sample, "east") - numeric(reference, "east"),
                         numeric(sample, "north") - numeric(reference, "north")) for sample in trace])
             altitude.append([((numeric(sample, "unix_ms") - origin_wall) / 1000,
