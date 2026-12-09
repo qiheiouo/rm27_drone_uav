@@ -1,5 +1,35 @@
 # PX4 SITL 最小闭环适配与验证手册
 
+## UAV-0 无桨台架遥测
+
+UAV-0 是第一架实机。其余三架预留名称 UAV-1、UAV-2、UAV-3，各自记录串口和标定配置。UAV-0 的项目编号是 `0`，已观测到的 PX4 `sysid` 和 `compid` 都是 `1`。
+
+| 项目 | UAV-0 已确认配置 |
+|---|---|
+| 飞控 | MicoAir743v2-AIO-35A，PX4，正面 UART3 & I2C1，串口功能为 GPS1，PX4 设备 `/dev/ttyS2` |
+| 上位机 | Orange Pi ARM64 Linux、8 GB，GPIO UART0 M2，设备树 `serial@fd890000`，Linux 设备 `/dev/ttyS0`，`orangepi` 用户属于 `dialout` |
+| 信号 | Orange Pi 第 8 脚 TX 接飞控 UART3 RX，第 10 脚 RX 接飞控 UART3 TX，两侧 GND 共地。Orange Pi 单独供电 |
+| 串口 | 115200 baud、8N1、关闭流控。解析器兼容 MAVLink 1 和 2，台架已收到 MAVLink 1 |
+| PX4 参数记录 | `GPS_1_CONFIG=0`、`GPS_2_CONFIG=0`、`MAV_2_CONFIG=201`、`MAV_2_MODE=2`（Onboard）、`MAV_2_RATE=0`、`MAV_2_FLOW_CTRL=0`、`MAV_2_FORWARD=0`、`SER_GPS1_BAUD` 对应 115200 |
+| 光流通信 | 飞控 UART4（TELEM2、飞控 `/dev/ttyS3`） |
+
+已有台架记录中，Orange Pi 在 12 秒内接收 35,399 字节、849 个合法帧和 12 条 PX4 `HEARTBEAT`。此前发送的 3 条 MAVLink 1 `PING` 均有匹配响应，往返 5.54–7.97 ms，回环帧数为 0。板端原始记录位于 `/tmp/rm-drone-nav-uart-link.njmuVu`。未上电时曾观测到异常接收，内核 TX 计数曾额外增加 3 字节，原因待定。
+
+在 Ubuntu/Debian 系 Orange Pi 上，从仓库根目录使用 CMake 3.16+、C/C++ 工具链和现有 `mavlink/c_library_v2` 头文件构建探针。发行版工具包为 `build-essential` 和 `cmake`。将第一行的路径换成板端已有的 MAVLink 头文件目录。
+
+```bash
+MAVLINK_HEADERS=/absolute/path/to/c_library_v2
+cmake -S . -B build/uav0-telemetry -DCMAKE_BUILD_TYPE=Release \
+  -DNAV_ENABLE_PX4_MAVLINK=ON -DMAVLINK_INCLUDE_DIR="$MAVLINK_HEADERS"
+cmake --build build/uav0-telemetry --target px4_uart_smoke --parallel 4
+mkdir -p build/uav0-telemetry/logs
+set -o pipefail
+./build/uav0-telemetry/px4_uart_smoke --device /dev/ttyS0 --baud 115200 \
+  --duration 12 | tee "build/uav0-telemetry/logs/uav0-$(date +%Y%m%d-%H%M%S).log"
+```
+
+对照日志中的 `HEARTBEAT`、`TX frames=0`、`PX4 system_status`、`IMU` 和 `FLIGHT_STATE`。已有日志显示 PX4 可识别、IMU 有效、`FlightState` 有效样本为 0。适配器在飞控为 `UNINIT`（`system_status=0`）时将融合状态标记为不健康，IMU 另行判断。现有记录无法确定飞控处于 `UNINIT` 的原因。该命令只启动台架遥测探针，飞控保持未解锁。本轮 SSH 连接被拒绝，更新后的探针还待板端构建与运行。UAV-0 尚未进行实体飞行测试。
+
 > 状态（2026-10-16）：PX4/MAVLink 适配代码为 `Implemented / Sim-verified（主机离线协议与组合路径）`；真实 PX4 SITL 会话为 `未验证`。本机没有 WSL Linux 发行版、Docker 或 PX4-Autopilot 源码，因此本阶段总判定为 `Modify`，不得把本文中的运行入口或 Mock/离线消息测试表述为 SITL 已飞行。
 
 ## 1. 选型与边界
@@ -114,6 +144,8 @@ ctest --test-dir build/px4 --output-on-failure
 ```
 
 PX4 SITL 应把 Offboard MAVLink UDP 数据发到 `127.0.0.1:14540`；端口被占用时可用 `--port`，并同步修改 SITL 端。运行器配置低速场景：起飞到 1.0 m，以不高于 0.5 m/s 前往导航坐标 `(1,0,1)`，随后在该点保持；不含目标观测或撞击动作。退出或授权丢失时发送一次/重试 POSCTL 请求，但必须从 heartbeat、ACK 和飞行日志确认 PX4 的真实结果。
+
+Linux 可选构建还提供独立的 `px4_uart_smoke`。它默认只接收并统计真实串口上的 MAVLink 字节；只有显式给出 `--send-heartbeat` 或 `--send-ping` 时才发送对应的无运动语义消息。该工具不运行 NavRuntime/NavApp，也没有解锁、模式切换、COMMAND_LONG、setpoint、trajectory、actuator 或 motor 发送路径。使用前必须确认物理针脚、device-tree mux、Linux 设备、权限、波特率、PX4 MAVLink instance、共地和无桨状态，详见 [`tools/px4_uart_smoke/README.md`](../tools/px4_uart_smoke/README.md)。Linux PX4 可选构建因此共有 90 项 CTest；非 Linux 平台仍为 88 项。
 
 CSV 以 100 Hz 记录状态年龄/采样时刻、主机授权、setpoint 计数、Offboard/armed 反馈、ACK、位置、实际速度、命令速度、航点误差和任务状态。状态接收频率可由 `state_sample_ms` 的变化计算，控制频率可由 `setpoints_sent` 计算，命令—速度响应延迟可从同一日志离线估计。
 

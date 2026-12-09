@@ -1,5 +1,11 @@
 # RM_Drone_Nav
 
+## UAV-0 无桨台架
+
+UAV-0 的 Orange Pi 与 PX4 已完成双向 MAVLink 1 通信，已有台架记录显示可读取有效 IMU。飞控上报 `system_status=0` 时，适配器没有产出有效 `FlightState`。UAV-0 尚未进行实体飞行验证。
+
+[UAV-0 接线、串口配置和只读日志命令](docs/px4_sitl.md#uav-0-无桨台架遥测)
+
 面向 RoboMaster 2027 空中机器人的任务级自主导航项目。当前仓库提供可在主机回归的 C99 算法核心、仿真与测试入口、STM32 候选适配骨架，以及可选的 PX4/MAVLink PC 适配；它不是已经完成 PX4 SITL 或实机飞行验证的固件，也不绑定最终上层计算平台或定位模块。
 
 > 当前开发顺序：先文档与接口契约，再做最小适配实现，最后进入硬件和飞行验证。主机编译、单元测试或仿真成功均不等价于实机可用。
@@ -38,9 +44,9 @@
 - PX4/MAVLink C99 状态/速度适配和 loopback-only PC 入口：`Implemented / Sim-verified（离线协议与组合路径）`；
 - PX4 SITL 起飞、悬停、航点、失联和重新授权闭环：`Modify / 未验证`（本机未安装可用 PX4 SITL 环境）；
 - STM32 `NavApp` 和板级函数：`Implemented` 的候选骨架，未做目标板与实机验证；
-- ARM Linux（例如 RK3566）上层平台：`待确认`，仓库尚无对应适配层；
+- ARM Linux：UAV-0 的 Orange Pi 环境已准备，板端已有只读串口诊断记录；
 - 外部 VIO（例如 MicoAir MicoVIO）：`待确认`，不是导航核心必需依赖；
-- PX4 飞控：已选；MicoAir743v2-AIO-35A 型号已核对，实际固件版本、端口、参数和实机行为仍待读取与验证；
+- PX4 飞控：UAV-0 使用 MicoAir743v2-AIO-35A，台架已确认 UART 端口、参数和 MAVLink 双向通信，实体飞行待验证；
 - 外部视觉输出维度、坐标系、时间戳、速率和速度字段：`待确认`。
 
 ## 已实现的软件资产
@@ -104,7 +110,7 @@ cmake -DQUALITY_BUILD_DIR=build -DQUALITY_CONFIG=Debug -P cmake/quality_gate.cma
 
 当前 CTest 清单为 84 项，覆盖模块、运行时输入健康、FlightState 外部直通与恢复、FlightCommand 授权/过期/非法值/故障竞争、故障注入、回放与遥测、FCU 参考桥、STM32 装配桩、多机网络和随机场景。这个数字只描述当前测试清单；测试通过只能支持 `Sim-verified`，不能支持“已在硬件验证”或“正式可部署”。
 
-PX4/MAVLink 为可选构建，不改变上述默认 84 项。启用后额外增加适配器、NavApp 组合路径、运行器帮助和不安全启动拒绝 4 项测试。依赖、构建命令、固定 SITL 坐标映射和安全边界见 [PX4 SITL 最小闭环适配与验证手册](docs/px4_sitl.md)。
+PX4/MAVLink 为可选构建，不改变上述默认 84 项。启用后通用构建额外增加适配器、NavApp 组合路径、运行器帮助和不安全启动拒绝 4 项测试；Linux 还增加 UART smoke tool 的帮助与缺少设备拒绝 2 项测试。依赖、构建命令、固定 SITL 坐标映射和安全边界见 [PX4 SITL 最小闭环适配与验证手册](docs/px4_sitl.md)。
 
 ## 目录边界
 

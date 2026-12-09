@@ -201,7 +201,9 @@ RK3566 等 ARM Linux 板适合复杂通信、外部 VIO SDK、日志和多进程
 
 ### Phase 4：飞控协议与 SIL/HIL
 
-状态：`Modify`。PX4/MAVLink 最小适配、PC loopback 入口和离线组合路径已经实现；当前 Windows 主机没有 WSL Linux 发行版、Docker 或 PX4-Autopilot，尚未运行真实 PX4 SITL，HIL/实机也未开始。
+已有验证：UAV-0 已完成光流和 ToF 与飞控通信、Orange Pi ARM64 环境准备、UART 双向通信，以及 MAVLink 状态探针读取 IMU。已有台架记录中的飞控 `system_status=0`，没有有效 `FlightState`。UAV-0 尚未安装桨叶，实体飞行待验证。
+
+四架机沿用 UAV-0、UAV-1、UAV-2、UAV-3 编号。项目编号独立于 MAVLink system ID，当前只有 UAV-0 有实机记录。 [UAV-0 台架记录](docs/px4_sitl.md#uav-0-无桨台架遥测)
 
 目标：把 `FcuSetpoint` 映射到选定飞控，并把真实飞控状态映射回统一状态。
 

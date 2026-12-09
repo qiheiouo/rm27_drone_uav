@@ -133,6 +133,14 @@ if(NAV_ENABLE_PX4_MAVLINK)
     if(WIN32)
         target_link_libraries(px4_sitl_runner PRIVATE ws2_32)
     endif()
+
+    if(UNIX)
+        add_executable(px4_uart_smoke
+            tools/px4_uart_smoke/px4_uart_smoke.c)
+        target_include_directories(px4_uart_smoke SYSTEM PRIVATE
+            "${MAVLINK_INCLUDE_DIR}")
+        target_link_libraries(px4_uart_smoke PRIVATE nav_px4_mavlink)
+    endif()
 endif()
 
 enable_testing()
@@ -195,6 +203,15 @@ if(NAV_ENABLE_PX4_MAVLINK)
     add_test(NAME px4_sitl_runner_refuses_unsafe COMMAND px4_sitl_runner)
     set_tests_properties(px4_sitl_runner_refuses_unsafe PROPERTIES
         WILL_FAIL TRUE)
+    if(UNIX)
+        add_test(NAME px4_uart_smoke_help COMMAND px4_uart_smoke --help)
+        set_tests_properties(px4_uart_smoke_help PROPERTIES
+            PASS_REGULAR_EXPRESSION "RX-only by default")
+        add_test(NAME px4_uart_smoke_refuses_missing_device
+            COMMAND px4_uart_smoke)
+        set_tests_properties(px4_uart_smoke_refuses_missing_device PROPERTIES
+            WILL_FAIL TRUE)
+    endif()
 endif()
 
 foreach(scenario
