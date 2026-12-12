@@ -1,4 +1,13 @@
-# PX4 SITL 最小闭环适配与验证手册
+# Linux 仿真与 UAV-0 台架记录
+
+| 查阅目的 | 入口 |
+|---|---|
+| 在电脑上阅读一组已有日志 | [离线回放](../README.md#离线回放) |
+| 核对 Linux 仿真环境与历史结果 | [Linux 仿真主线](#linux-仿真主线) |
+| 确认哪些会话有留存数据 | [可复核的会话](#可复核的会话) |
+| 查看独立的台架记录 | [UAV-0 无桨台架遥测](#uav-0-无桨台架遥测) |
+
+以下各节分别记录仿真、无桨台架和早期 C99 运行器。引用结果时注明日期和程序名。
 
 ## Linux 仿真主线
 
@@ -47,13 +56,13 @@ GUI 的「光流输入」取自 `OPTICAL_FLOW_RAD`，展示最近样本的质量
 Gazebo 观察程序从 `/world/<world>/pose/info` 写入独立的 `truth.csv`。GUI 按同机时间对齐首条有效导航样本与最近的真值样本，再显示相对轨迹。两条曲线仍受 EKF 局部坐标与 Gazebo 世界坐标的对齐精度影响。真值只流向 CSV 和 GUI。回放示例：
 
 ```bash
-python3 tools/nav_debug.py --replay --log build/flight-session/nav.csv \
-  --truth build/flight-session/truth.csv
+python3 tools/nav_debug.py --replay --log tests/data/sitl/nav.csv \
+  --truth tests/data/sitl/truth.csv
 ```
 
-### Ubuntu 实测结果
+### Ubuntu 仿真记录（2026-11-28）
 
-2026-11-28 在 Ubuntu 24.04.4 x86-64、PX4 v1.17.0、Gazebo Sim 8.10.0 上完成两次室内无 GNSS 双航点会话。均完成虚拟起飞、航点、悬停和降落，最终收到 `armed=0`、`landed=1`，启动器退出码为 0。上方带外部速度测试的命令对应 `build/linux-arena-velocity/`，耗时 50.7 s。导航在悬停中收到 0.2 m/s 和有效零速，分别验证断流超时与显式失效后回到位置保持。GUI 实时展示轨迹、真值、三轴速度、状态和日志。三个速度相关按钮另用本机 UDP 接收端核对了发包。构建产物和会话日志保留在验证主机的 `build/` 目录。
+2026-11-28 在 Ubuntu 24.04.4 x86-64、PX4 v1.17.0、Gazebo Sim 8.10.0 上完成两次室内无 GNSS 双航点会话。均完成虚拟起飞、航点、悬停和降落，最终收到 `armed=0`、`landed=1`，启动器退出码为 0。上方带外部速度测试的命令对应 `build/linux-arena-velocity/`，耗时 50.7 s。导航在悬停中收到 0.2 m/s 和有效零速，分别验证断流超时与显式失效后回到位置保持。GUI 实时展示轨迹、真值、三轴速度、状态和日志。三个速度相关按钮另用本机 UDP 接收端核对了发包。当时的输出路径属于验证主机，以下归档说明列出可复核的部分。
 
 - PX4 ULog 记录 2142 条光流和 2142 条下视测距样本。测距约 0.17–0.91 m。光流融合标志出现在 96.1% 的 estimator flag 记录中，光流 aid-source 的 `fused` 占 92.2%。
 - 原始模拟 GNSS 上报 `fix_type=0` 和零卫星。EKF2 的 GNSS 位置、GNSS 速度和外部视觉融合标志全程为零。测距用于高度参考，气压和 IMU 也进入估计器。
@@ -62,17 +71,55 @@ python3 tools/nav_debug.py --replay --log build/flight-session/nav.csv \
 - 默认 X500 的遥测还复现了局部原点高于地面的位置样本。适配器保留有符号的 ENU 高度，并在高度为负时清除可选的非负高度有效位。修复后，官方 X500 默认场景通过无界面的单航点闭环，30.6 s 后收到落地和解除解锁反馈。
 - 已完成导航状态机、MAVLink 适配器和 UART 诊断入口共四项针对性 CTest。QGroundControl Linux 端及 SIH 替代入口未在本轮运行。
 
-### 硬件验证边界
+### 可复核的会话
 
-- ARM Linux 目标板的编译与运行待验证。
-- `px4_uart_smoke` 在 x86-64 主机的只读伪终端测试中解析了 54 帧，发出 0 帧。实体 UART 尚未接入，待核对 PX4 固件、端口和收到的遥测内容及时间戳。接口见 [探针说明](../tools/px4_uart_smoke/README.md)。
-- 本轮光流与下视测距来自 Gazebo 传感器模型。物理传感器的读数质量、时间对齐和 EKF2 融合仍需硬件验证。
+2026-12-11 留存的仿真归档中有三对 CSV。下表按同一目录配对，行数不含表头。末状态取自 `nav.csv` 的最后一条记录，只描述这次运行。
 
-## 历史 C99 运行器
+| 原会话目录 | 导航行数 | 真值行数 | 末状态 | 末行 elapsed_ms |
+|---|---:|---:|---|---:|
+| `linux-arena-closed-loop` | 368 | 504 | `fault` | 36387 |
+| `linux-default-x500-fixed` | 309 | 437 | `done` | 30573 |
+| `sitl-logs/20261202-075925-844676` | 487 | 693 | `done` | 48150 |
+
+仓库仅附上第二组的精简教学样本，包含[导航记录](../tests/data/sitl/nav.csv)和[真值记录](../tests/data/sitl/truth.csv)。两份 CSV 各自从第一条数据开始，每十条保留一条，再补上末行，共 32 和 45 条。精简样本仅用于离线回放，不能用来计算完整会话的峰值。其余两组保留在原归档中。第一组记录了失败，不能根据目录名将它记为成功。上文引用的 `linux-arena-velocity` 没有同名归档，约 0.59 m 沿用当时的仿真记录，本次未独立重算。随附样本无法复现这个数字。
+
+上文的光流和测距来自 Gazebo 模型。实体传感器的融合情况和定位精度尚无对应结论。
+
+## UAV-0 无桨台架遥测
+
+UAV-0 是第一架实机。其余三架预留名称 UAV-1、UAV-2、UAV-3，各自记录串口和标定配置。UAV-0 的项目编号是 `0`，已观测到的 PX4 `sysid` 和 `compid` 都是 `1`。
+
+| 项目 | UAV-0 已确认配置 |
+|---|---|
+| 飞控 | MicoAir743v2-AIO-35A，PX4，正面 UART3 & I2C1，串口功能为 GPS1，PX4 设备 `/dev/ttyS2` |
+| 上位机 | Orange Pi ARM64 Linux、8 GB，GPIO UART0 M2，设备树 `serial@fd890000`，Linux 设备 `/dev/ttyS0`，`orangepi` 用户属于 `dialout` |
+| 信号 | Orange Pi 第 8 脚 TX 接飞控 UART3 RX，第 10 脚 RX 接飞控 UART3 TX，两侧 GND 共地。Orange Pi 单独供电 |
+| 串口 | 115200 baud、8N1、关闭流控。解析器兼容 MAVLink 1 和 2，台架已收到 MAVLink 1 |
+| PX4 参数记录 | `GPS_1_CONFIG=0`、`GPS_2_CONFIG=0`、`MAV_2_CONFIG=201`、`MAV_2_MODE=2`（Onboard）、`MAV_2_RATE=0`、`MAV_2_FLOW_CTRL=0`、`MAV_2_FORWARD=0`、`SER_GPS1_BAUD` 对应 115200 |
+| 光流通信 | 飞控 UART4（TELEM2、飞控 `/dev/ttyS3`） |
+
+已有台架记录中，Orange Pi 在 12 秒内接收 35,399 字节、849 个合法帧和 12 条 PX4 `HEARTBEAT`。此前发送的 3 条 MAVLink 1 `PING` 均有匹配响应，往返 5.54–7.97 ms，回环帧数为 0。当时记录的板端临时路径为 `/tmp/rm-drone-nav-uart-link.njmuVu`。未上电时曾观测到异常接收，内核 TX 计数曾额外增加 3 字节，原因待定。
+
+在 Ubuntu/Debian 系 Orange Pi 上，从仓库根目录使用 CMake 3.16+、C/C++ 工具链和现有 `mavlink/c_library_v2` 头文件构建探针。发行版工具包为 `build-essential` 和 `cmake`。将第一行的路径换成板端已有的 MAVLink 头文件目录。
+
+```bash
+MAVLINK_HEADERS=/absolute/path/to/c_library_v2
+cmake -S . -B build/uav0-telemetry -DCMAKE_BUILD_TYPE=Release \
+  -DNAV_ENABLE_PX4_MAVLINK=ON -DMAVLINK_INCLUDE_DIR="$MAVLINK_HEADERS"
+cmake --build build/uav0-telemetry --target px4_uart_smoke --parallel 4
+mkdir -p build/uav0-telemetry/logs
+set -o pipefail
+./build/uav0-telemetry/px4_uart_smoke --device /dev/ttyS0 --baud 115200 \
+  --duration 12 | tee "build/uav0-telemetry/logs/uav0-$(date +%Y%m%d-%H%M%S).log"
+```
+
+对照日志中的 `HEARTBEAT`、`TX frames=0`、`PX4 system_status`、`IMU` 和 `FLIGHT_STATE`。已有日志显示 PX4 可识别、IMU 有效、`FlightState` 有效样本为 0。适配器在飞控为 `UNINIT`（`system_status=0`）时将融合状态标记为不健康，IMU 另行判断。现有记录无法确定飞控处于 `UNINIT` 的原因。该命令只启动台架遥测探针，飞控保持未解锁。2026-12-09 的 SSH 连接被拒绝，更新后的探针还待板端构建与运行。UAV-0 尚未进行实体飞行测试。
+
+## 历史 C99 运行器（2026-10-16）
 
 以下记录保留 2026-10-16 的验证范围，适用于 `platform/host/px4_sitl_runner.c`。该运行器当时完成了主机离线协议与组合路径验证。当前 Linux `nav_sitl` 的真实软件在环结果见上文。
 
-## 1. 选型与边界
+### 1. 选型与边界
 
 飞控型号已核对为 **MicoAir743v2-AIO-35A**（STM32H743VIH6、35 A 四合一电调），厂商给出的 PX4 target 是 `micoair_h743-v2`，并说明从 PX4 1.16.0 起进入官方支持。机上实际固件版本、构建哈希、参数和端口配置尚未读取；PX4 文档当前稳定版本也不能代替实机版本证据。
 
@@ -94,7 +141,7 @@ python3 tools/nav_debug.py --replay --log build/flight-session/nav.csv \
 | 本地修改 | 无 |
 | 移除方式 | 关闭 CMake 选项并删除本地 `build/deps/c_library_v2`；默认 84 项构建与测试不依赖它 |
 
-## 2. 唯一数据与控制路径
+### 2. 唯一数据与控制路径
 
 状态路径：
 
@@ -123,7 +170,7 @@ NavRuntime / CtrlOutput.velocity_cmd
 
 适配器不生产第二条任务级速度，不递增 `motion_authorization_sequence`。运行器只把命令行中的一次明确授权决定在任务首次进入运动状态时提交；状态失效撤销后不会自动制造新序号。模式切换和解锁请求是 PX4 控制生命周期命令，不是另一条速度链。
 
-## 3. 状态输入契约
+### 3. 状态输入契约
 
 适配器消费：
 
@@ -139,7 +186,7 @@ NavRuntime / CtrlOutput.velocity_cmd
 
 `FlightState.timestamp_ms` 使用导航主机的本地单调接收时间，取位置和姿态两项中较旧者，用于实际超时判断；PX4 `time_boot_ms` 保留在 `FcuStateSnapshot.source_timestamp_ms` 作来源诊断。当前没有 TIMESYNC，因此不伪装成已完成跨机时钟同步。
 
-## 4. 坐标和航向
+### 4. 坐标和航向
 
 本阶段固定的 **SITL 配置** 为：
 
@@ -151,7 +198,7 @@ NavRuntime / CtrlOutput.velocity_cmd
 
 导航原点直接等同 PX4 EKF local origin。这个选择只用于当前 SITL；它不证明真实场地东/北、起飞点、机头零向和任务 +X 已对齐。实机前必须标定场地到 PX4 local frame 的平移/偏航关系，不能只依据“都是 z-up”省略水平对齐。
 
-## 5. 控制、Offboard 与失效
+### 5. 控制、Offboard 与失效
 
 已授权速度包映射为 `SET_POSITION_TARGET_LOCAL_NED`：位置和加速度位忽略，速度三轴有效，yaw 与 yaw-rate 二选一。消息时间由最新 PX4 boot time 加本地接收后的经过时间估算，避免直接把 PC 启动时钟填成 PX4 boot clock。NaN/Inf、过期、错误 frame 或模式组合在编码前拒绝。
 
@@ -165,7 +212,7 @@ NavRuntime / CtrlOutput.velocity_cmd
 
 官方要求 MAVLink Offboard setpoint 持续高于 2 Hz，并在切入前持续发送至少 1 s；失流超过 `COM_OF_LOSS_T` 后的动作由 PX4 与 `COM_OBL_RC_ACT` 等参数决定。本代码的“禁用”表示主机协议层不再授权/发送运动目标，并主动请求退出模式；它不等于 PX4 已悬停、降落、停桨或执行 Failsafe。`COMMAND_ACK` 也只证明命令处理结果，不证明飞行器已经达到目标状态。
 
-## 6. 构建和运行
+### 6. 构建和运行
 
 默认构建不需要 MAVLink。可选构建示例：
 
@@ -185,11 +232,11 @@ cmake -E chdir build/px4 ctest --output-on-failure
 
 PX4 SITL 应把 Offboard MAVLink UDP 数据发到 `127.0.0.1:14540`；端口被占用时可用 `--port`，并同步修改 SITL 端。运行器配置低速场景：起飞到 1.0 m，以不高于 0.5 m/s 前往导航坐标 `(1,0,1)`，随后在该点保持；不含目标观测或撞击动作。退出或授权丢失时发送一次/重试 POSCTL 请求，但必须从 heartbeat、ACK 和飞行日志确认 PX4 的真实结果。
 
-Linux 可选构建还提供独立的 `px4_uart_smoke`。它默认只接收并统计真实串口上的 MAVLink 字节；只有显式给出 `--send-heartbeat` 或 `--send-ping` 时才发送对应的无运动语义消息。该工具不运行 NavRuntime/NavApp，也没有解锁、模式切换、COMMAND_LONG、setpoint、trajectory、actuator 或 motor 发送路径。使用前必须确认物理针脚、device-tree mux、Linux 设备、权限、波特率、PX4 MAVLink instance、共地和无桨状态，详见 [`tools/px4_uart_smoke/README.md`](../tools/px4_uart_smoke/README.md)。Linux PX4 可选构建因此共有 90 项 CTest；非 Linux 平台仍为 88 项。
+Linux 可选构建还提供独立的 `px4_uart_smoke`。它默认只接收并统计真实串口上的 MAVLink 字节；只有显式给出 `--send-heartbeat` 或 `--send-ping` 时才发送对应的无运动语义消息。该工具不运行 NavRuntime/NavApp，也没有解锁、模式切换、COMMAND_LONG、setpoint、trajectory、actuator 或 motor 发送路径。使用前必须确认物理针脚、device-tree mux、Linux 设备、权限、波特率、PX4 MAVLink instance、共地和无桨状态，详见 [`tools/px4_uart_smoke/README.md`](../tools/px4_uart_smoke/README.md)。不同版本的测试清单以实际配置目录中的 `ctest -N` 为准。
 
 CSV 以 100 Hz 记录状态年龄/采样时刻、主机授权、setpoint 计数、Offboard/armed 反馈、ACK、位置、实际速度、命令速度、航点误差和任务状态。状态接收频率可由 `state_sample_ms` 的变化计算，控制频率可由 `setpoints_sent` 计算，命令—速度响应延迟可从同一日志离线估计。
 
-## 7. 已验证与未验证
+### 7. 已验证与未验证
 
 主机离线测试已覆盖：
 
@@ -209,7 +256,7 @@ CSV 以 100 Hz 记录状态年龄/采样时刻、主机授权、setpoint 计数�
 - 实机串口/USB、电平、波特率、MAVLink signing、时钟同步、飞控参数和 Failsafe；
 - MicoAir743v2-AIO-35A 上的实际固件版本、板级端口映射和无桨/HIL/飞行行为。
 
-## 8. 阶段判定和后续门槛
+### 8. 阶段判定和后续门槛
 
 | 项目 | 判定 | 证据/缺口 |
 |---|---|---|
@@ -220,7 +267,7 @@ CSV 以 100 Hz 记录状态年龄/采样时刻、主机授权、setpoint 计数�
 
 下一轮进入 TargetObservation 前，建议先保留本适配器的固定坐标/时间配置，取得一次真实 PX4 SITL 低速闭环日志，并确认视觉输出的坐标系能够转换到同一导航 local frame、采样时间可映射到主机单调时钟、丢失语义明确。固定目标真值只能作为 SITL 场景配置，不能冒充已经完成外部视觉协议。
 
-## 9. 官方依据
+### 9. 官方依据
 
 - [PX4 Offboard Mode](https://docs.px4.io/main/en/flight_modes/offboard.html)
 - [PX4 Windows/WSL 开发环境](https://docs.px4.io/main/en/dev_setup/dev_env_windows_wsl.html)

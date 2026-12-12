@@ -1,6 +1,6 @@
 # 飞控状态与指令链路参考设计
 
-> 状态：FlightCommand 软件契约为 `Frozen / Sim-verified`；`RMFC` 传输仍为 `Draft / 候选方案`。PX4/MAVLink 可选适配已完成主机离线协议与组合路径验证，但没有运行真实 PX4 SITL/HIL。本文记录通用 `FcuBridge`、`FcuStateSnapshot`、`FcuSetpoint` 和参考字节流；PX4 专项约定见 `docs/px4_sitl.md`。
+> 历史 C99 接口参考。RMFC 是旧的参考字节流。当前平台的记录见 [Linux 仿真与 UAV-0 台架](px4_sitl.md)，本页早期验证结论仅适用于对应入口。
 
 ## 目标与边界
 

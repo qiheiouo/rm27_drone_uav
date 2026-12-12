@@ -7,7 +7,10 @@ also passed through the repository's `px4_mavlink_adapter`; the summary reports
 whether the real stream produced fresh `FlightState` and IMU samples, plus PX4
 link/armed/Offboard feedback. It does not run `NavRuntime` or `NavApp`.
 
-The default is receive-only:
+The default opens the UART read-only and uses 8N1 with flow control disabled.
+See the [UAV-0 bench setup](../../docs/px4_sitl.md#uav-0-无桨台架遥测)
+for the actual device and the log command. The summary prints the PX4
+heartbeat `system_status` when the adapter detects PX4.
 
 ```bash
 ./build/px4/px4_uart_smoke \

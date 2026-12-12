@@ -1,4 +1,23 @@
-# 软件架构与平台无关化设计评审
+# 程序索引与早期架构评审
+
+## 当前程序索引
+
+同一仓库有多套入口。查结果时先核对 CMake 目标名。共享同一个库不意味着运行的是同一套任务逻辑。
+
+| 程序 | 入口 | 适用范围 |
+|---|---|---|
+| `nav_sitl` | [Linux 仿真程序](../simulation/px4/main.cpp) | 使用 C++17 的 `sitl::Navigation`，对应 11 月 Linux 仿真记录 |
+| `nav_debug.py` | [仿真数据可视化](../tools/nav_debug.py) | 读取同一会话的导航和真值 CSV，教学样本见 [README](../README.md#离线回放) |
+| `px4_uart_smoke` | [独立诊断工具说明](../tools/px4_uart_smoke/README.md) | 对应台架遥测记录，不运行 `NavRuntime` 或 `NavApp` |
+| `nav_replay` | [早期回放工具](../platform/host/replay.c) | 读取 C99 的固定输入样本，格式与 Linux 仿真 CSV 不同 |
+| `mission_sim`、`swarm_sim` | [主机程序目录](../platform/host) | 自研仿真及历史研究，不能代替 PX4 会话 |
+| `px4_sitl_runner` | [旧 C99 运行器](../platform/host/px4_sitl_runner.c) | 依赖 `nav_stm32_port`，与 `nav_sitl` 分开记录 |
+
+构建定义见 [CMakeLists.txt](../CMakeLists.txt)。默认配置不启用可选的 PX4 目标。当前平台、职责和定位结论见[总体计划](../General_Plan.md)。
+
+## 早期 C99 架构评审
+
+> 以下是 2026 年 10 月的历史记录。文中的“当前”“待选”和后续计划均以当时的时间为准。
 
 评审日期：2026-10-16
 

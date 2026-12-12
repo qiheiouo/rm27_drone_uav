@@ -1,3 +1,4 @@
+#define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
@@ -201,7 +202,9 @@ static int serial_open(const SmokeConfig *config)
                 config == 0 ? 0u : config->baud);
         return -1;
     }
-    descriptor = open(config->device, O_RDWR | O_NOCTTY | O_NONBLOCK);
+    descriptor = open(config->device,
+                      (config->send_heartbeat || config->send_ping ?
+                       O_RDWR : O_RDONLY) | O_NOCTTY | O_NONBLOCK);
     if (descriptor < 0) {
         fprintf(stderr, "Cannot open %s: %s\n", config->device,
                 strerror(errno));
@@ -214,7 +217,8 @@ static int serial_open(const SmokeConfig *config)
         return -1;
     }
     attributes.c_iflag &= (tcflag_t)~(
-        IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON);
+        IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL |
+        IXON | IXOFF | IXANY);
     attributes.c_oflag &= (tcflag_t)~OPOST;
     attributes.c_lflag &= (tcflag_t)~(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
     attributes.c_cflag &= (tcflag_t)~(CSIZE | PARENB | CSTOPB);
@@ -450,6 +454,9 @@ static void print_summary(const SmokeConfig *config, const SmokeStats *stats,
            (unsigned)feedback.link_active, (unsigned)feedback.armed,
            (unsigned)feedback.offboard_active,
            (unsigned)feedback.landed_state);
+    if (feedback.px4_detected) {
+        printf("PX4 system_status=%u\n", (unsigned)feedback.system_status);
+    }
     if (stats->flight_state_seen) {
         const FlightState *state = &stats->last_flight_state;
         printf("FLIGHT_STATE checks=%" PRIu64 " valid=%" PRIu64

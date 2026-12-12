@@ -1,6 +1,6 @@
 # 开发流程与工程规范
 
-本文规定 RM_Drone_Nav 的分阶段开发、Git、接口、质量和证据管理方式。它参考 `rm2027_navigation` 中实际存在的 `docs/development_workflow.md`、`docs/research_integration_deployment_principles.md`、`docs/research_asset_and_git_management_principles.md` 和 `docs/repository_workspaces.md`，并结合现有软件、飞行安全和 ARM Linux 机载目标。
+当前分工与工作范围见[总体计划](../General_Plan.md)，程序入口见[架构索引](architecture.md#当前程序索引)。本文说明如何维护已有实验和记录。
 
 ## 1. 规范迁移结论
 
@@ -29,7 +29,7 @@ Research
   → 比赛部署
 ```
 
-接口所有权由地面车的 TF、topic、Nav2 action 和底盘串口边界，改为：
+下列对象描述早期 C99 设计。Linux 仿真另有独立入口。视觉模块的当前职责以[总体计划](../General_Plan.md#职责和范围)为准。
 
 - `FlightStateProvider`：唯一主飞行状态来源与来源切换；
 - `TargetObservationAdapter`：外部视觉观测的坐标、时间和有效性归一化；
@@ -140,7 +140,7 @@ Research
 - 必要时使用 worktree 隔离实验，但 worktree 不是永久归档；移除前确认没有唯一未提交内容。
 - 不把失败或冻结研究历史整体合并进主线；只迁移经评审的接口、实现和必要测试。
 - 不执行 `push --all`，不为每次审计或中间实验建立永久远端分支。
-- 不提交 `build/`、缓存、日志、core dump、大型数据、模型权重和重复 evidence。
+- 不提交 `build/`、缓存、原始运行日志、core dump、大型数据、模型权重和重复证据。供回放测试的精简样本放在 `tests/data/`，注明来源和处理方法。
 - 未经明确授权，不 push、merge、rebase、force push、删除分支或清理未知文件。
 
 提交前：
@@ -152,13 +152,15 @@ Research
 
 ## 7. 接口与所有权
 
+第 7.1 至 7.3 节记录旧 C99 运行时的约定，只适用于维护该实现。Linux 仿真和台架记录分别按实际程序核对。
+
 ### 7.1 唯一主状态
 
 任一时刻只允许一个 `FlightStateProvider` 向导航核心提供主位置、速度、姿态和时间。当前实现必须通过 `NavRuntimeConfig.flight_state_source` 在启动时静态选择内部估计链或外部 `FlightState`；运行中不自动切换。外部模式下融合状态直接成为 `NavState`，不得再送入惯性积分器；原始 IMU 只作为碰撞检测等独立测量，不构成第二主状态。未来备用来源只有在显式状态机记录来源、时间、跳变和切换原因后才能加入。
 
-### 7.2 目标观测
+### 7.2 历史目标观测接口
 
-视觉组拥有识别与原始输出；导航适配层拥有外参、坐标变换、时间/单位归一化和有效性检查；导航核心拥有跟踪、预测、制导与目标丢失行为。外部已经提供三维结果时不得再次按目标尺寸重建。
+旧主机仿真使用 `PixelObs`，早期的 `TargetObservation` 方案不再作为交接要求。当前视觉分工使用独立模块提供的 XYZ 速度，仿真输入与正式模块联调分开记录。
 
 ### 7.3 最终运动命令
 
@@ -171,7 +173,7 @@ Research
 
 平台适配器不得再运行另一套任务级制导，也不得与 `NavRuntime` 同时输出最终速度。飞控始终拥有低层稳定、限幅、解锁和失联动作。
 
-当前第一阶段约束：`CtrlOutput.velocity_cmd` 是导航期望速度；正式 `NavApp` 链路只有
+旧 C99 装配约定：`CtrlOutput.velocity_cmd` 是导航期望速度；正式 `NavApp` 链路只有
 `FcuMotionAuthorization` 可以把它转换成 `motion_enabled=1` 的 `FcuSetpoint`。定位或必需输入
 失效、任务非运动状态、命令非法和发送失败都必须撤销授权；恢复后必须收到新的非零授权决策序号，
 同一序号下的请求低→高不得恢复运动。故障周期到达的新决策必须被记录并拒绝，不能在状态恢复后
